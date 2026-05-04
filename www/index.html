@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SignBridge AI Pro</title>
+
+<!-- MEDIA PIPE -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:#eef2ff;
+}
+
+header{
+  background:#4f46e5;
+  color:white;
+  padding:14px;
+  text-align:center;
+  font-weight:bold;
+}
+
+.screen{display:none;padding-bottom:90px;}
+.active{display:block;}
+
+.card{
+  background:white;
+  margin:12px;
+  padding:15px;
+  border-radius:15px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.08);
+}
+
+.dashboard{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:12px;
+  padding:12px;
+}
+
+.tile{
+  background:white;
+  padding:15px;
+  border-radius:15px;
+  text-align:center;
+  box-shadow:0 8px 20px rgba(0,0,0,0.08);
+  cursor:pointer;
+}
+
+.hero{
+  background:linear-gradient(135deg,#4f46e5,#7c3aed);
+  color:white;
+  padding:25px;
+  margin:12px;
+  border-radius:20px;
+  text-align:center;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(6,1fr);
+  gap:6px;
+}
+
+.grid button{
+  background:#e0e7ff;
+  border:1px solid #c7d2fe;
+  font-weight:bold;
+}
+
+video{
+  width:100%;
+  border-radius:12px;
+}
+
+.back-btn{
+  position:fixed;
+  top:10px;
+  left:10px;
+  background:#111827;
+  color:white;
+  border:none;
+  padding:8px 12px;
+  border-radius:10px;
+  z-index:999;
+}
+
+canvas{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+</style>
+</head>
+
+<body>
+
+<header>🤟 SignBridge AI Pro</header>
+
+<button class="back-btn" onclick="goBack()">⬅ Back</button>
+
+<!-- HOME -->
+<div id="home" class="screen active">
+  <div class="hero">
+    <h2>SignBridge AI Pro</h2>
+    <p>AI Hand Gesture Recognition System</p>
+  </div>
+
+  <div class="dashboard">
+    <div class="tile" onclick="openScreen('learn')">📚 Learn</div>
+    <div class="tile" onclick="openScreen('camera')">📷 AI</div>
+  </div>
+</div>
+
+<!-- LEARN -->
+<div id="learn" class="screen">
+  <div class="card">
+    <h3>A–Z Learning</h3>
+
+    <div class="grid" id="alphabetGrid"></div>
+
+    <h3 id="letterTitle">A</h3>
+    <video id="videoFrame" controls></video>
+  </div>
+</div>
+
+<!-- CAMERA -->
+<div id="camera" class="screen">
+  <div class="card">
+    <h3>📷 AI Hand Tracking</h3>
+
+    <div style="position:relative">
+      <video id="video" autoplay playsinline style="width:100%"></video>
+      <canvas id="canvas"></canvas>
+    </div>
+
+    <button onclick="startAI()">Start Camera</button>
+    <h3 id="resultText">Waiting for hand...</h3>
+  </div>
+</div>
+
+<script>
+
+/* ================= NAV ================= */
+let lastScreen = "home";
+
+function openScreen(id){
+  lastScreen = document.querySelector(".active").id;
+
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function goBack(){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(lastScreen).classList.add("active");
+}
+
+/* ================= A-Z ================= */
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
+const videoMap = {
+  A:"videos/A.mp4",
+  B:"videos/B.mp4",
+  C:"videos/C.mp4",
+  D:"videos/D.mp4",
+  E:"videos/E.mp4"
+};
+
+let grid = document.getElementById("alphabetGrid");
+
+alphabet.forEach(letter=>{
+  let btn = document.createElement("button");
+  btn.innerText = letter;
+
+  btn.onclick = ()=>{
+    document.getElementById("letterTitle").innerText = letter;
+    document.getElementById("videoFrame").src = videoMap[letter] || "";
+  };
+
+  grid.appendChild(btn);
+});
+
+/* ================= AI CAMERA ================= */
+let video = document.getElementById("video");
+let canvas = document.getElementById("canvas");
+let ctx = canvas.getContext("2d");
+let resultText = document.getElementById("resultText");
+
+let hands;
+let started = false;
+
+function startAI(){
+  if(started) return;
+  started = true;
+
+  navigator.mediaDevices.getUserMedia({video:true})
+  .then(stream=>{
+    video.srcObject = stream;
+
+    hands = new Hands({
+      locateFile: (file)=>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands:1,
+      modelComplexity:1,
+      minDetectionConfidence:0.7,
+      minTrackingConfidence:0.7
+    });
+
+    hands.onResults(onResults);
+
+    const camera = new Camera(video,{
+      onFrame: async()=>{
+        await hands.send({image:video});
+      }
+    });
+
+    camera.start();
+  });
+}
+
+/* ================= SIGN DETECTION ================= */
+function detectSign(lm){
+  let fingers = 0;
+
+  if(lm[8].y < lm[6].y) fingers++;
+  if(lm[12].y < lm[10].y) fingers++;
+  if(lm[16].y < lm[14].y) fingers++;
+  if(lm[20].y < lm[18].y) fingers++;
+
+  if(fingers === 0) return "A ✊ Fist";
+  if(fingers === 4) return "B ✋ Open Palm";
+  if(fingers === 1) return "Pointing ☝️";
+
+  return "Unknown 🤖";
+}
+
+/* ================= DRAW HAND ================= */
+function onResults(results){
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(results.multiHandLandmarks && results.multiHandLandmarks.length>0){
+
+    let lm = results.multiHandLandmarks[0];
+
+    drawConnectors(ctx, lm, HAND_CONNECTIONS, {color:"#00ffcc", lineWidth:4});
+    drawLandmarks(ctx, lm, {color:"#ff0000", lineWidth:2});
+
+    let sign = detectSign(lm);
+    resultText.innerText = "Detected: " + sign;
+
+  } else {
+    resultText.innerText = "No hand detected";
+  }
+}
+
+</script>
+
+</body>
+</html>

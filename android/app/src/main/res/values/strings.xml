@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SignBridge</string>
+    <string name="title_activity_main">SignBridge</string>
+    <string name="package_name">com.chatlyn.signbridge</string>
+    <string name="custom_url_scheme">com.chatlyn.signbridge</string>
+</resources>
